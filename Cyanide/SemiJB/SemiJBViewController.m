@@ -77,7 +77,7 @@
 
     self.deactivateButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [self.deactivateButton setTitle:@"关闭半越狱会话" forState:UIControlStateNormal];
-    [self.deactivateButton.tintColor = [UIColor systemRedColor]];
+    self.deactivateButton.tintColor = [UIColor systemRedColor];
     [self.deactivateButton addTarget:self action:@selector(deactivateTapped)
                     forControlEvents:UIControlEventTouchUpInside];
     [stack addArrangedSubview:self.deactivateButton];
