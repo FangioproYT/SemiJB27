@@ -100,7 +100,7 @@
     self.reportView.backgroundColor = [UIColor secondarySystemBackgroundColor];
     self.reportView.layer.cornerRadius = 8;
     self.reportView.textContainerInset = UIEdgeInsetsMake(10, 10, 10, 10);
-    self.reportView.heightAnchor.constraintEqualToConstant:260].active = YES;
+    [self.reportView.heightAnchor constraintEqualToConstant:260].active = YES;
     [stack addArrangedSubview:self.reportView];
 
     self.closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
