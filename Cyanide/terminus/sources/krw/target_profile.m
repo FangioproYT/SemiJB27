@@ -526,6 +526,84 @@ static const KRWTargetProfile kProfiles[] = {
             "2b75edc7f48c90260ede274c2934d835d4e3f9b918fd11e82a9aca9c5af44d63",
         .zeroMapCount = 1,
     },
+    {
+        // iPhone 14 (iPhone14,7, d27ap, A15 / t8110) on iOS 27.2.1 24B156.
+        // Statically derived by OffsetFinder2 (c22dev, Terminus PR #6) from
+        // the exact iphone14b 24B156 kernelcache
+        // (sha256 3137489b556a34583538ddc5cd63debafd14bc44af09f3775922730396f7f0d1).
+        // A15 (hwx subtype 5) has no runtime-validated native carrier yet.
+        // Like the iPhone15,3 (subtype 6) row validated on 24B156, use the
+        // generic subtype-7 carriers retargeted to the profile subtype:
+        // templateNamed: admits subtype 7 and rewrites the header subtype.
+        // The generated read_s5/zero_s5 compiles load on A15 but do not
+        // perform the read/zero stores (observed 2026-12-26: kread64 returned
+        // the unchanged host_statistics baseline and zero64 read-back stayed
+        // non-zero), so they are not used here.
+        // TransientZeroWrite selects the composed zero+write_max exact route
+        // (h12_zero_max): the direct exact-scratch builder panicked the kernel
+        // on A15 at write64_max target=0xfffffff043c2c360.
+        // NoTargetZero stays off as in the validated H11/H12 rows.
+        .identifier = "iphone14,7-24B156",
+        .machine = "iPhone14,7",
+        .build = "24B156",
+        .capabilities = KRWCapabilityBootKCRead |
+            KRWCapabilityBootKCWrite |
+            KRWCapabilityUnalignedBufferIO |
+            KRWCapabilityExactRelayRestore |
+            KRWCapabilityTransientZeroWrite |
+            KRWCapabilityArbitraryMappedRead |
+            KRWCapabilityArbitraryMappedWrite |
+            KRWCapabilityCrossQwordIO |
+            KRWCapabilityCrossPageIO |
+            KRWCapabilityNeighborPreserving |
+            KRWCapabilityPersistentLifecycle,
+        .staticKernelBase = 0xfffffff00700c000ULL,
+        .imageSize = 0x3f60000ULL,
+        .traceRingBase = 0xfffffff00af2c9d0ULL,
+        .traceRingCounter = 0xfffffff00af449d0ULL,
+        .scratchBase = 0xfffffff00af419d0ULL,
+        .scratchSize = 0x3000ULL,
+        .textExecBase = 0xfffffff00a1cc000ULL,
+        .textExecProbeSize = 0x100000ULL,
+        .hostVMInfo64ControlBase = 0xfffffff00ad0c0f0ULL,
+        .hostVMInfo64DataBase = 0xfffffff00ad9a650ULL,
+        .hostVMInfo64Size = 0x1a0,
+        .bulkReadControlBase = 0xfffffff00ad0c1e0ULL,
+        .bulkReadDataBase = 0xfffffff00ad9a8ecULL,
+        .bulkReadFlavor = 3,
+        .bulkReadCount = 4,
+        .bulkReadAckControlBase = 0xfffffff00ad0c118ULL,
+        .bulkReadAckDataBase = 0xfffffff00ad9a7f0ULL,
+        .bulkReadAckFlavor = 5,
+        .bulkReadAckCount = 12,
+        .readPostObjectLinkOffset = 0x0,
+        .readSinkLowPlane = 235,
+        .readSinkHighPlane = 236,
+        .hwxCPUSubtype = 5,
+        // Generic subtype-7 read carrier retargeted to 5; its layout resolves
+        // for the A15 read sink planes 235/236 and context planes 251/252.
+        .readTemplate = "read_template",
+        .readTemplateSize = 65536,
+        .readTemplateSHA256 =
+            "40105d616b233d7cc629b5ab58f213d419ae00c2840d3d5771ce337b08cb1e24",
+        .writeTemplate = "write_max_template",
+        .writeTemplateSize = 81920,
+        .writeTemplateSHA256 =
+            "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280",
+        .writeLowPlane = 91,
+        .writeHighPlane = 92,
+        .exactBindVectorOffset = 0x160,
+        .exactWriteTemplate = "write_exact6_template",
+        .exactWriteTemplateSize = 81920,
+        .exactWriteTemplateSHA256 =
+            "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636",
+        // Generic subtype-7 zero carrier retargeted to 5.
+        .zeroTemplate = "zero_template",
+        .zeroTemplateSize = 65536,
+        .zeroTemplateSHA256 =
+            "2b75edc7f48c90260ede274c2934d835d4e3f9b918fd11e82a9aca9c5af44d63",
+        .zeroMapCount = 1,
+    },
 };
 
 const KRWTargetProfile *KRWTargetProfileFind(NSString *machine,
