@@ -1,0 +1,174 @@
+//
+//  SemiJBManager.m
+//  SemiJB27 — iOS 27 半越狱工具
+//
+
+#import "SemiJBManager.h"
+#import "../kexploit/kexploit_opa334.h"
+#import "../kexploit/terminus_bridge.h"
+#import "../SettingsViewController.h"
+#import <UIKit/UIKit.h>
+#import <sys/sysctl.h>
+#import <sys/utsname.h>
+
+extern uint64_t g_kernel_base;
+extern uint64_t g_kernel_slide;
+
+static NSString * const kSemiJBAutoActivateKey = @"AutoRunKexploit";
+
+@implementation SemiJBManager
+
++ (NSString *)machineIdentifier {
+    struct utsname u = {0};
+    if (uname(&u) == 0 && u.machine[0]) {
+        return [NSString stringWithUTF8String:u.machine];
+    }
+    return @"unknown";
+}
+
++ (NSString *)osBuild {
+    char buf[64] = {0};
+    size_t len = sizeof(buf);
+    if (sysctlbyname("kern.osversion", buf, &len, NULL, 0) == 0 && buf[0]) {
+        return [NSString stringWithUTF8String:buf];
+    }
+    return @"unknown";
+}
+
++ (BOOL)isVulnerableIOS {
+    return terminus_is_supported_ios27();
+}
+
++ (NSArray<NSDictionary *> *)availableProfiles {
+    NSString *dir = [[[NSBundle mainBundle] bundlePath]
+        stringByAppendingPathComponent:@"device_profiles"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:dir]) {
+        dir = [[NSBundle mainBundle] pathForResource:@"device_profiles" ofType:nil];
+    }
+    if (!dir) return @[];
+    NSArray<NSString *> *files = [[NSFileManager defaultManager]
+        contentsOfDirectoryAtPath:dir error:nil];
+    NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
+    for (NSString *fn in files) {
+        if (![fn hasSuffix:@".json"]) continue;
+        NSString *path = [dir stringByAppendingPathComponent:fn];
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        if (!data) continue;
+        NSDictionary *d = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if ([d isKindOfClass:[NSDictionary class]]) {
+            [out addObject:d];
+        }
+    }
+    return out;
+}
+
++ (nullable NSDictionary *)matchedProfile {
+    NSString *machine = [self machineIdentifier].lowercaseString;
+    NSString *build = [self osBuild].uppercaseString;
+    for (NSDictionary *p in [self availableProfiles]) {
+        NSString *pm = [p[@"machine"] lowercaseString];
+        NSString *pb = [p[@"build"] uppercaseString];
+        if ([pm isEqualToString:machine] && [pb isEqualToString:build]) {
+            return p;
+        }
+    }
+    return nil;
+}
+
++ (BOOL)isActivated {
+    return terminus_backend_active() || kexploit_krw_peek_live();
+}
+
++ (NSString *)statusReport {
+    NSString *ios = [UIDevice currentDevice].systemVersion ?: @"?";
+    NSString *machine = [self machineIdentifier];
+    NSString *build = [self osBuild];
+    NSDictionary *profile = [self matchedProfile];
+    BOOL active = [self isActivated];
+
+    NSMutableString *s = [NSMutableString string];
+    [s appendFormat:@"设备：%@ (%@)\n", machine, build];
+    [s appendFormat:@"系统：iOS %@\n", ios];
+    [s appendFormat:@"漏洞窗口：%@\n", [self isVulnerableIOS] ? @"支持 (27.0–27.2.1)" : @"不支持（27.3+ 已修复）"];
+    [s appendFormat:@"精确 profile：%@\n", profile ?
+        [NSString stringWithFormat:@"命中 %@ / %@", profile[@"machine"], profile[@"build"]] :
+        @"未命中（该机型/build 暂不可用）"];
+    [s appendFormat:@"内核 R/W：%@\n", active ? @"已激活" : @"未激活"];
+    if (active) {
+        [s appendFormat:@"kernel_base：0x%llx\n", (unsigned long long)g_kernel_base];
+        [s appendFormat:@"kernel_slide：0x%llx\n", (unsigned long long)g_kernel_slide];
+        NSString *backend = terminus_bridge_status();
+        if (backend.length) [s appendFormat:@"后端：%@\n", backend];
+    }
+    [s appendFormat:@"自动激活：%@\n", [self autoActivate] ? @"开" : @"关"];
+    [s appendString:@"\n说明：半越狱不绕过 SPTM，重启后失效，需重新激活。\n"];
+    [s appendString:@"A12/A13 可配合 Momentarius 实现完整越狱；A14+ 仅限用户空间注入。\n"];
+    return s;
+}
+
++ (void)activateWithProgress:(void (^_Nullable)(NSString *line))progress
+                  completion:(void (^)(BOOL ok, NSString *message))completion {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+        if (![self isVulnerableIOS]) {
+            if (progress) progress(@"[-] 系统不在 27.0–27.2.1 漏洞窗口内，终止。");
+            completion(NO, @"iOS 27.3 及以上已修复 ANE 漏洞，无法激活半越狱。");
+            return;
+        }
+        if (![self matchedProfile]) {
+            if (progress) progress(@"[-] 未找到当前机型 + build 的精确 profile。");
+            completion(NO, [NSString stringWithFormat:
+                @"缺少 %@ / %@ 的 Terminus profile，请先补充对应 kernelcache 适配。",
+                [self machineIdentifier], [self osBuild]]);
+            return;
+        }
+        if ([self isActivated]) {
+            if (progress) progress(@"[+] 内核 R/W 已处于激活状态。");
+            completion(YES, [self statusReport]);
+            return;
+        }
+
+        if (progress) progress(@"[*] 初始化 Terminus ANE 内核读写原语...");
+        int rc = kexploit_opa334();
+        if (rc != 0) {
+            if (progress) progress(@"[-] 内核链初始化失败。");
+            completion(NO, @"Terminus 初始化失败，请查看日志确认 KASLR / ANE 阶段。");
+            return;
+        }
+        if (!kexploit_krw_ready()) {
+            if (progress) progress(@"[-] 内核 R/W 验证失败。");
+            completion(NO, @"KRW 会话未通过校验。");
+            return;
+        }
+        if (progress) progress(@"[+] 内核 R/W 已就绪，半越狱激活成功。");
+        completion(YES, [self statusReport]);
+    });
+}
+
++ (void)deactivate {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        kexploit_terminal_cleanup();
+        terminus_bridge_deinit();
+    });
+}
+
++ (void)applyInjectionWithCompletion:(void (^)(NSString *message))completion {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        if (![self isActivated]) {
+            completion(@"[-] 请先激活内核 R/W 再应用注入。");
+            return;
+        }
+        settings_run_actions();
+        completion(@"[+] 已触发已启用的用户空间注入动作。");
+    });
+}
+
++ (BOOL)autoActivate {
+    return [[NSUserDefaults standardUserDefaults] boolForKey:kSemiJBAutoActivateKey];
+}
+
++ (void)setAutoActivate:(BOOL)enabled {
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:kSemiJBAutoActivateKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+}
+
+@end
