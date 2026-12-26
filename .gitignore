@@ -91,3 +91,8 @@ tools/
 docs/
 # Persistent live logs (contain kernel addresses; keep local)
 logs/
+
+# SemiJB27: Cyanide/docs contains required UI sources
+!Cyanide/docs/
+!Cyanide/docs/*.h
+!Cyanide/docs/*.m
