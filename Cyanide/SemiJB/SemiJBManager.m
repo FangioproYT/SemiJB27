@@ -40,23 +40,34 @@ static NSString * const kSemiJBAutoActivateKey = @"AutoRunKexploit";
 }
 
 + (NSArray<NSDictionary *> *)availableProfiles {
-    NSString *dir = [[[NSBundle mainBundle] bundlePath]
-        stringByAppendingPathComponent:@"device_profiles"];
-    if (![[NSFileManager defaultManager] fileExistsAtPath:dir]) {
-        dir = [[NSBundle mainBundle] pathForResource:@"device_profiles" ofType:nil];
-    }
-    if (!dir) return @[];
-    NSArray<NSString *> *files = [[NSFileManager defaultManager]
-        contentsOfDirectoryAtPath:dir error:nil];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *bundleRoot = [[NSBundle mainBundle] bundlePath];
+    // Xcode synchronized folder groups flatten bundled resources into the app
+    // root, so device_profiles/*.json may land either in a subdirectory or
+    // directly next to the executable. Accept both layouts.
+    NSMutableArray<NSString *> *dirs = [NSMutableArray arrayWithObjects:
+        [bundleRoot stringByAppendingPathComponent:@"device_profiles"],
+        bundleRoot, nil];
+    NSString *nested = [[NSBundle mainBundle] pathForResource:@"device_profiles" ofType:nil];
+    if (nested) [dirs addObject:nested];
+
     NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
-    for (NSString *fn in files) {
-        if (![fn hasSuffix:@".json"]) continue;
-        NSString *path = [dir stringByAppendingPathComponent:fn];
-        NSData *data = [NSData dataWithContentsOfFile:path];
-        if (!data) continue;
-        NSDictionary *d = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        if ([d isKindOfClass:[NSDictionary class]]) {
-            [out addObject:d];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    for (NSString *dir in dirs) {
+        for (NSString *fn in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+            if (![fn hasSuffix:@".json"]) continue;
+            NSString *stem = [fn stringByDeletingPathExtension].lowercaseString;
+            // In the flattened layout only machine-build.json profile files are
+            // relevant; skip unrelated JSON such as Metadata.appintents.
+            if (![stem containsString:@"-"] || [seen containsObject:stem]) continue;
+            NSString *path = [dir stringByAppendingPathComponent:fn];
+            NSData *data = [NSData dataWithContentsOfFile:path];
+            if (!data) continue;
+            NSDictionary *d = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if ([d isKindOfClass:[NSDictionary class]] && d[@"machine"] && d[@"build"]) {
+                [seen addObject:stem];
+                [out addObject:d];
+            }
         }
     }
     return out;
