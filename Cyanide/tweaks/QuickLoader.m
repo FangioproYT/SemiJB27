@@ -743,6 +743,63 @@ bool quickloader_run_js_string(NSString *jsCode) {
             return uint64_to_js(ptr);
         };
 
+        // HTTPS POST bridge for QuickLoader JS (JavaScriptCore has no fetch/XHR).
+        // Returns {status: <int>, text: <string>} or undefined on network/timeout error.
+        // Intended for timer callbacks, not the initial 15s script evaluation.
+        context[@"r_http_post"] = ^JSValue*(NSString *urlString, NSString *headersJSON, NSString *body, JSValue *timeoutValue) {
+            JSContext *ctx = [JSContext currentContext];
+            if (!quickloader_generation_is_active(runGeneration)) return [JSValue valueWithUndefinedInContext:ctx];
+            if (![urlString isKindOfClass:NSString.class] || urlString.length == 0) {
+                return [JSValue valueWithUndefinedInContext:ctx];
+            }
+            NSURL *url = [NSURL URLWithString:urlString];
+            if (!url || ![url.scheme.lowercaseString isEqualToString:@"https"] || url.host.length == 0) {
+                return [JSValue valueWithUndefinedInContext:ctx];
+            }
+            NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+            request.HTTPMethod = @"POST";
+            request.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+            if ([headersJSON isKindOfClass:NSString.class] && headersJSON.length > 0) {
+                NSData *jsonData = [headersJSON dataUsingEncoding:NSUTF8StringEncoding];
+                id parsed = [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:nil];
+                if ([parsed isKindOfClass:NSDictionary.class]) {
+                    NSDictionary *headers = (NSDictionary *)parsed;
+                    for (NSString *key in headers) {
+                        id value = headers[key];
+                        if ([value isKindOfClass:NSString.class]) {
+                            [request setValue:value forHTTPHeaderField:key];
+                        }
+                    }
+                }
+            }
+            if ([body isKindOfClass:NSString.class]) {
+                request.HTTPBody = [body dataUsingEncoding:NSUTF8StringEncoding];
+            }
+            double seconds = timeoutValue ? [timeoutValue toDouble] : 20.0;
+            if (seconds < 2.0) seconds = 2.0;
+            if (seconds > 30.0) seconds = 30.0;
+            request.timeoutInterval = seconds;
+
+            dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+            __block NSHTTPURLResponse *httpResponse = nil;
+            __block NSData *responseData = nil;
+            __block NSError *requestError = nil;
+            [[[NSURLSession sharedSession] dataTaskWithRequest:request
+                completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+                    httpResponse = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
+                    responseData = data;
+                    requestError = error;
+                    dispatch_semaphore_signal(sema);
+                }] resume];
+            if (dispatch_semaphore_wait(sema, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC))) != 0) {
+                return [JSValue valueWithUndefinedInContext:ctx];
+            }
+            if (requestError || !httpResponse) return [JSValue valueWithUndefinedInContext:ctx];
+            NSString *text = responseData ? [[NSString alloc] initWithData:responseData encoding:NSUTF8StringEncoding] : nil;
+            return [JSValue valueWithObject:@{ @"status": @(httpResponse.statusCode), @"text": (text ? text : @"") }
+                                  inContext:ctx];
+        };
+
         log_user("[JS Engine] Executing user script...\n");
         [context evaluateScript:jsCode];
         if (context.exception) {
