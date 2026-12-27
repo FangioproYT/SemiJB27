@@ -4559,7 +4559,6 @@ static void *rc_init_watchdog_main(void *arg) {
             idleSec++;
         }
         if (idleSec >= RC_INIT_WATCHDOG_SECONDS) break;
-    }   // init returned (any result) — healthy, nothing to do
     }
     // F-01: snapshot the WATCHED init's state by value, under the mutex that
     // init_remote_call retires the generation with — past this block the
