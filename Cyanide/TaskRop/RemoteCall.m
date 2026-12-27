@@ -4538,10 +4538,28 @@ static void *rc_init_watchdog_main(void *arg) {
     RcInitWatchdogArg wdArg = *(RcInitWatchdogArg *)arg;
     free(arg);
     uint64_t gen = wdArg.gen;
-    for (int i = 0; i < RC_INIT_WATCHDOG_SECONDS; i++) {
+    // iOS 27 Terminus ANE kernel reads cost ~4 s each, so proc_find_by_name()
+    // and the EXC_GUARD setup legitimately take far longer than the original
+    // fixed 12 s budget. Only declare a wedge when KRW itself stops making
+    // progress for RC_INIT_WATCHDOG_SECONDS (a real TH_UNINT MIG trap), with a
+    // hard cap so a live-but-stuck loop cannot hold the init mutex forever.
+    uint64_t lastTick = atomic_load_explicit(&g_krw_op_tick, memory_order_acquire);
+    int idleSec = 0;
+    int totalSec = 0;
+    const int kMaxInitWatchSeconds = 600;
+    while (totalSec++ < kMaxInitWatchSeconds) {
         sleep(1);
         if (atomic_load_explicit(&g_rc_init_watchdog_gen, memory_order_acquire) != gen)
-            return NULL;   // init returned (any result) — healthy, nothing to do
+            return NULL;
+        uint64_t tick = atomic_load_explicit(&g_krw_op_tick, memory_order_acquire);
+        if (tick != lastTick) {
+            lastTick = tick;
+            idleSec = 0;
+        } else {
+            idleSec++;
+        }
+        if (idleSec >= RC_INIT_WATCHDOG_SECONDS) break;
+    }   // init returned (any result) — healthy, nothing to do
     }
     // F-01: snapshot the WATCHED init's state by value, under the mutex that
     // init_remote_call retires the generation with — past this block the
@@ -4576,9 +4594,9 @@ static void *rc_init_watchdog_main(void *arg) {
     // guided restart.
     atomic_store_explicit(&g_rc_init_wedged, true, memory_order_release);
     pthread_mutex_unlock(&g_rc_init_watchdog_mutex);
-    printf("[RemoteCall] INIT WATCHDOG: no init completion in %d s — init thread "
+    printf("[RemoteCall] INIT WATCHDOG: no KRW progress for %d s (total %d s) — init thread "
            "wedged (TH_UNINT); external abort: un-arm + drain + guard restore\n",
-           RC_INIT_WATCHDOG_SECONDS);
+           RC_INIT_WATCHDOG_SECONDS, totalSec);
     log_user("[WARN] Injection wedged and was aborted by the init watchdog — the "
              "app is safe, but a system-process thread is stuck uninterruptibly "
              "and the device will likely reboot on its own within ~2 minutes. "
