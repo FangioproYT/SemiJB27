@@ -4790,9 +4790,23 @@ int init_remote_call(const char* process, bool useMigFilterBypass) {
         wdArg->gen = wdGen;
         wdArg->st = remote_call_current_state();
     }
+    // iOS 27 ANE kreads take ~4 s each; when the cross-thread KRW progress tick
+    // stalls under ANE exhaustion the watchdog's external abort can wedge a
+    // system-process thread despite live progress. Documents/no_rc_watchdog.txt
+    // lets the host disable that abort for slow-profile experiments.
+    bool wdDisabled = false;
+    {
+        NSString *flagPath = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/no_rc_watchdog.txt"];
+        wdDisabled = (access([flagPath fileSystemRepresentation], F_OK) == 0);
+    }
+    if (wdDisabled) {
+        free(wdArg);
+        wdArg = NULL;
+        printf("[RemoteCall] INIT WATCHDOG disabled by Documents/no_rc_watchdog.txt\n");
+    }
     if (wdArg && pthread_create(&wdThread, NULL, rc_init_watchdog_main, wdArg) == 0) {
         pthread_detach(wdThread);
-    } else {
+    } else if (!wdDisabled) {
         free(wdArg);
         printf("[RemoteCall] INIT WATCHDOG: pthread_create failed — init runs "
                "WITHOUT the external abort net\n");
