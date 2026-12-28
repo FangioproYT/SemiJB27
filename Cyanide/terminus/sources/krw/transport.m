@@ -10,9 +10,35 @@
 #import <unistd.h>
 
 static NSString *const KRWTransportErrorDomain = @"com.0xjohnny.krw.transport";
-static const NSUInteger KRWLoadRetryLimit = 5;
+static NSUInteger KRWLoadRetryLimit = 5;
 static const NSUInteger KRWPendingUnloadHighWater = 4;
-static const useconds_t KRWLoadRetryDelayUS = 400 * 1000;
+static useconds_t KRWLoadRetryDelayUS = 400 * 1000;
+
+// Runtime knobs for transient ANE error 54 cooldown (Documents/ane_retry_limit.txt
+// and Documents/ane_retry_ms.txt). Lets slow-profile experiments wait out ANE
+// resource exhaustion without rebuilding.
+static void KRWLoadRetryConfigure(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *docs = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+        NSString *limitPath = [docs stringByAppendingPathComponent:@"ane_retry_limit.txt"];
+        NSString *delayPath = [docs stringByAppendingPathComponent:@"ane_retry_ms.txt"];
+        NSString *limitText = [NSString stringWithContentsOfFile:limitPath
+                                                        encoding:NSUTF8StringEncoding
+                                                           error:nil];
+        NSUInteger limit = [limitText integerValue];
+        if (limit >= 1 && limit <= 200) KRWLoadRetryLimit = limit;
+        NSString *delayText = [NSString stringWithContentsOfFile:delayPath
+                                                        encoding:NSUTF8StringEncoding
+                                                           error:nil];
+        NSUInteger ms = [delayText integerValue];
+        if (ms >= 50 && ms <= 60000) KRWLoadRetryDelayUS = (useconds_t)(ms * 1000);
+        if (KRWLoadRetryLimit != 5 || KRWLoadRetryDelayUS != 400000)
+            NSLog(@"[Terminus] ANE load retry configured: limit=%lu delay_ms=%u",
+                  (unsigned long)KRWLoadRetryLimit,
+                  (unsigned)(KRWLoadRetryDelayUS / 1000));
+    });
+}
 static const int64_t KRWUnloadDelayNS = 1500 * NSEC_PER_MSEC;
 static const NSTimeInterval KRWLoadAdmissionTimeout = 30.0;
 static const NSTimeInterval KRWCloneLoadTimeout = 60.0;
@@ -1003,6 +1029,7 @@ static BOOL KRWDirectLoadClonedModel(
     uint64_t programHandle = 0;
     uint32_t numInputs = 0;
     uint32_t numOutputs = 0;
+    KRWLoadRetryConfigure();
     uint64_t loadStarted = mach_continuous_time();
     BOOL loaded = NO;
     // The clone route used to load exactly once. The larger H12 read
@@ -1159,6 +1186,7 @@ static BOOL KRWDirectLoadClonedModel(
             BOOL loaded = NO;
             NSException *caught = nil;
             NSUInteger attempts = 0;
+            KRWLoadRetryConfigure();
             uint64_t loadStarted = mach_continuous_time();
             for (NSUInteger attempt = 1;
                  attempt <= KRWLoadRetryLimit; ++attempt) {
