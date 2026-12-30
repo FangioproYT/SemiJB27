@@ -1,64 +1,64 @@
-# SemiJB27 — iOS 27 半越狱工具
+# SemiJB27 — iOS 27 Semi-Jailbreak Tool
 
-基于 [Terminus](https://github.com/Revealer-team/Terminus)（ANE 内核读写原语）与 [Cyanide](https://github.com/kolbicz/Cyanide)（用户空间 tweak 注入 / Installer / RemoteCall）打造的 **iOS 27 半越狱（semi-jailbreak）** 一键工具。
+A one-click **iOS 27 semi-jailbreak** tool built on [Terminus](https://github.com/Revealer-team/Terminus) (ANE kernel read/write primitives) and [Cyanide](https://github.com/kolbicz/Cyanide) (userspace tweak injection / Installer / RemoteCall).
 
-> **半越狱定义**：通过内核读写临时绕过代码签名与沙盒限制，实现 SpringBoard / App 的用户空间 tweak 注入；**不绕过 SPTM/PPL，不写系统分区，不安装 bootstrap，重启后失效，需重新激活**。这是 A14 及以上机型在 iOS 27 上目前唯一现实的越狱形态。
+> **Definition of a semi-jailbreak**: Temporarily bypasses code signing and sandbox restrictions through kernel read/write to enable userspace tweak injection into SpringBoard / apps; **does not bypass SPTM/PPL, does not write to system partitions, does not install a bootstrap, stops working after a reboot, and must be re-activated**. This is currently the only practical form of jailbreak on iOS 27 for A14 and newer devices.
 
-## 功能
+## Features
 
-- **一键启用 / 关闭半越狱**：`SemiJB/SemiJBManager` 自动做漏洞窗口、精确 profile 匹配、Terminus 初始化与 KRW 校验
-- **实时状态面板**：显示设备型号、系统 build、命中 profile、kernel base/slide、激活状态
-- **应用用户空间注入**：触发已启用的 tweak / SpringBoard 注入动作，复用 Cyanide 的 Installer、文件浏览器、RemoteCall 等工具箱
-- **启动自动激活**开关（仅保存偏好，不持久化内核态）
+- **One-click enable / disable of the semi-jailbreak**: `SemiJB/SemiJBManager` automatically handles the vulnerability window, exact profile matching, Terminus initialization, and KRW verification
+- **Live status panel**: displays device model, OS build, matched profile, kernel base/slide, and activation status
+- **Apply userspace injection**: triggers enabled tweak / SpringBoard injection actions, reusing Cyanide's Installer, file browser, RemoteCall, and other toolbox features
+- **Auto-activate on launch** toggle (only saves the preference; does not persist kernel state)
 
-## 支持范围
+## Support Scope
 
-| 系统版本 | 后端 | 状态 |
+| OS Version | Backend | Status |
 |---|---|---|
-| iOS/iPadOS 27.0 – 27.2.1 | Terminus（ANE） | ✅ 半越狱，仅精确机型/build |
-| iOS/iPadOS 27.3 及以上 | — | ❌ 苹果已修复 ANE 解析器漏洞 |
+| iOS/iPadOS 27.0 – 27.2.1 | Terminus (ANE) | ✅ Semi-jailbreak, exact device models/builds only |
+| iOS/iPadOS 27.3 and later | — | ❌ Apple has patched the ANE parser vulnerability |
 
-内置精确 profile 见 [`Cyanide/terminus/device_profiles`](Cyanide/terminus/device_profiles/)：
+Built-in exact profiles can be found in [`Cyanide/terminus/device_profiles`](Cyanide/terminus/device_profiles/):
 
-| 机型 | build | 对应系统 |
+| Device | Build | Corresponding OS |
 |---|---|---|
-| `iPhone12,1`（iPhone 11） | `24B156` / `24C65` | iOS 27.2.1 / 27.3 beta* |
-| `iPhone12,3`（iPhone 11 Pro） | `24B156` | iOS 27.2.1 |
-| `iPhone12,8`（iPhone SE 2） | `24B156` | iOS 27.2.1 |
-| `iPhone19,2`（iPhone 18 Pro） | `24A446` | iOS 27.0.1（已真机验证） |
-| `iPhone19,4`（iPhone Duo） | `24A94425` / `24C65` | iOS 27.1 / 27.3 beta* |
+| `iPhone12,1` (iPhone 11) | `24B156` / `24C65` | iOS 27.2.1 / 27.3 beta* |
+| `iPhone12,3` (iPhone 11 Pro) | `24B156` | iOS 27.2.1 |
+| `iPhone12,8` (iPhone SE 2) | `24B156` | iOS 27.2.1 |
+| `iPhone19,2` (iPhone 18 Pro) | `24A446` | iOS 27.0.1 (verified on a real device) |
+| `iPhone19,4` (iPhone Duo) | `24A94425` / `24C65` | iOS 27.1 / 27.3 beta* |
 
-\* 其余未知机型/build 组合会在 ANE 初始化前直接失败，需补充对应 kernelcache 适配。
+\* Any other unknown device/build combination fails immediately before ANE initialization; a matching kernelcache adaptation needs to be added.
 
-## 半越狱能做到 / 做不到
+## What the Semi-Jailbreak Can / Cannot Do
 
-| 能做 | 不能做 |
+| Can do | Cannot do |
 |---|---|
-| 内核 R/W 与 AMFI / codesign 临时绕过 | 绕过 SPTM / PPL（A14+ 无公开方案） |
-| SpringBoard / App 用户空间 tweak 注入 | 安装 bootstrap、持久 rootfs |
-| 主题、UI 修改、越狱检测绕过等无 root 需求插件 | Sileo / Zebra 及需要真实 root 的完整插件 |
-| 复用 Cyanide 的 Installer / 文件浏览器 / RemoteCall | 重启后保持激活（需重跑） |
+| Kernel R/W and temporary AMFI / codesign bypass | Bypass SPTM / PPL (no public solution for A14+) |
+| SpringBoard / App userspace tweak injection | Install a bootstrap or persistent rootfs |
+| Themes, UI modifications, jailbreak detection bypass, and other tweaks that don't require root | Sileo / Zebra and full tweaks that require real root |
+| Reuse Cyanide's Installer / file browser / RemoteCall | Stay activated after a reboot (must be re-run) |
 
-> A12/A13（iPhone XS/XR/11 系列/SE2）可搭配公开的 Momentarius 硬件级 SPTM 绕过实现完整越狱；A14+ 请使用本工具的半越狱形态。
+> A12/A13 devices (iPhone XS/XR/11 series/SE2) can be paired with the public Momentarius hardware-level SPTM bypass to achieve a full jailbreak; A14+ devices should use the semi-jailbreak form provided by this tool.
 
-## 构建
+## Building
 
-GitHub Actions 已配置 `macos-26-intel` 自动编译无签名 IPA（含 iOS 27 `HOST_VM_INFO64` ABI 兼容层）。本地构建需要 macOS + Xcode：
+GitHub Actions is configured with `macos-26-intel` to automatically compile an unsigned IPA (including an iOS 27 `HOST_VM_INFO64` ABI compatibility layer). Local builds require macOS + Xcode:
 
 ```sh
 SDK=iphoneos ARCHS=arm64e ./build.sh
 ```
 
-产物：`build/SemiJB27-<version>.ipa`（arm64e 无签名，需自行签名侧载）。
+Output: `build/SemiJB27-<version>.ipa` (arm64e, unsigned; you need to sign it yourself for sideloading).
 
-## 已知限制
+## Known Limitations
 
-- **偏移需按真机核对**：`offsets_init()` 沿用上游扫描逻辑，iOS 27 内核结构偏移可能在部分 profile 上漂移。
-- **写入约束**：Terminus 单次公开写入上限 1 MiB、单次 socket 访问 ≤8 字节且限于单个 16 KiB 内核页；首次运行需从 Apple 固件 CDN 下载对应 build 的 kernelcache（或内置离线文件）。
-- **稳定性**：半越狱为内存级修改，系统升级 / 重启后自动失效，属预期行为。
+- **Offsets must be verified on the actual device**: `offsets_init()` uses the upstream scanning logic; iOS 27 kernel structure offsets may drift on some profiles.
+- **Write constraints**: Terminus's publicly documented single-write limit is 1 MiB, a single socket access is ≤8 bytes and restricted to a single 16 KiB kernel page; on the first run it must download the kernelcache for the matching build from Apple's firmware CDN (or use a bundled offline file).
+- **Stability**: The semi-jailbreak is a memory-level modification; it is automatically invalidated by an OS update / reboot, which is expected behavior.
 
-## 致谢
+## Credits
 
-- Terminus：[Revealer Project](https://github.com/Revealer-team/Terminus) — 0xjohnny、@ecc521、forcequit、htrowii、weezerOSINT
-- Cyanide：[kolbicz/Cyanide](https://github.com/kolbicz/Cyanide) / [@zeroxjf](https://github.com/zeroxjf)
-- 许可：AGPL-3.0（Cyanide）+ GPL-3.0（Terminus，含 Dopamine 例外）
+- Terminus: [Revealer Project](https://github.com/Revealer-team/Terminus) — 0xjohnny, @ecc521, forcequit, htrowii, weezerOSINT
+- Cyanide: [kolbicz/Cyanide](https://github.com/kolbicz/Cyanide) / [@zeroxjf](https://github.com/zeroxjf)
+- Licenses: AGPL-3.0 (Cyanide) + GPL-3.0 (Terminus, including the Dopamine exception)
